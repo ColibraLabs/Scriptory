@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta http-equiv="Content-type" content="text/html; charset=UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--
+    SCRIPTORY v2.5b — Standalone
+    Las metas <title>, favicon, description y OG se inyectan
+    dinámicamente desde init() usando el objeto scriptory.config.
+    Este <head> es intencionadamente mínimo.
+  -->
+  <title>Scriptory v2.5b</title>
+
+  <style>
+    /* =====================================================
+       RESET & BASE
+    ===================================================== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      background: #000;
+      color: #7e99ba;
+      font-family: 'Trebuchet MS', Verdana, sans-serif;
+      min-height: 100vh;
+    }
+
+    /* =====================================================
+       UPBAR
+    ===================================================== */
+    #upbar {
+      padding: 0.4em 0.8em 0.3em;
+      display: flex;
+      align-items: baseline;  /* alinea textos de distintos tamaños por su base tipográfica */
+      gap: 0.5em;
+      min-height: 2em;
+    }
+
+    #upbar img.upbar-logo {
+      height: 1.6em;
+      width: auto;
+      vertical-align: text-bottom;  /* alinea la imagen con la base del texto circundante */
+    }
+
+    .upbar-name    { font-family: Arial, sans-serif; font-weight: bold; color: #fff; font-size: 1em; }
+    .upbar-powered { font-family: Verdana, sans-serif; font-size: 0.75em; color: #888; }
+    .upbar-engine  { font-family: Arial, sans-serif; font-weight: bold; font-size: 0.8em; color: #555; }
+
+    @media (max-width: 600px) {
+      #upbar {
+        flex-wrap: wrap;
+        gap: 0.15em 0.4em;  /* row-gap column-gap */
+        justify-content: center;
+      }
+
+      .upbar-name {
+        width: 100%;  /* ocupa toda la línea, empuja los créditos abajo */
+        text-align: center;
+      }
+    }
+
+    /* =====================================================
+       GRID PRINCIPAL
+       - Desktop:  repeat(N, 1fr) — N configurable, por defecto 5
+       - Tablet:   3 columnas
+       - Móvil:    1 columna
+       Las variables CSS --grid-cols-desktop se inyectan
+       desde init() según config.columns.
+    ===================================================== */
+    #container {
+      display: grid;
+      grid-template-columns: repeat(var(--grid-cols, 5), 1fr);
+      gap: 0.7rem;
+      padding: 0.3em 0.8em 1em;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      #container { grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
+    }
+
+    @media (max-width: 600px) {
+      #container { grid-template-columns: 1fr; gap: 0.5em; padding: 0.3em 0.4em 1em; }
+    }
+
+    /* (Sin animación global: los skeleton son estáticos) */
+
+    /* =====================================================
+       MODAL TÁCTIL
+    ===================================================== */
+    #scrip-modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.75);
+      z-index: 9000;
+      justify-content: center;
+      align-items: center;
+      padding: 1em;
+    }
+
+    #scrip-modal-overlay.active { display: flex; }
+
+    #scrip-modal-box {
+      background: rgba(0, 13, 28, 0.97);
+      border: 1px solid #2a3a4a;
+      border-radius: 8px;
+      padding: 1.2em 1.4em 1.2em 1.2em;
+      max-width: 340px;
+      width: 100%;
+      color: #d8d5ad;
+      font-family: 'Trebuchet MS', Verdana, sans-serif;
+      font-size: 0.85em;
+      line-height: 1.5;
+      position: relative;
+    }
+
+    #scrip-modal-title {
+      font-weight: bold;
+      color: #a0c0e0;
+      margin-bottom: 0.6em;
+      font-size: 0.95em;
+      padding-right: 1.5em; /* espacio para la X */
+    }
+
+    #scrip-modal-close {
+      position: absolute;
+      top: 0.5em;
+      right: 0.6em;
+      background: none;
+      border: none;
+      color: #666;
+      font-size: 1.1em;
+      cursor: pointer;
+      padding: 0.1em 0.3em;
+      line-height: 1;
+    }
+
+    #scrip-modal-close:hover { color: #fff; }
+
+    /* =====================================================
+       TOOLTIP GLOBAL
+       Los tooltips se renderizan aquí, en el <body>,
+       fuera de cualquier Web Component, para evitar que
+       el overflow:hidden de <scrip-list> los recorte.
+       Su posición se calcula y actualiza desde JS.
+    ===================================================== */
+    #scrip-tooltip {
+      position: fixed;
+      z-index: 8000;
+      background: rgba(0, 13, 28, 0.96);
+      border: 1px solid #2a3a4a;
+      border-radius: 6px;
+      padding: 0.55em 0.75em;
+      color: #d8d5ad;
+      font-family: 'Trebuchet MS', Verdana, sans-serif;
+      font-size: 0.78em;
+      line-height: 1.45;
+      max-width: 330px;        /* ancho máximo en lugar de fijo: se adapta al contenido */
+      width: max-content;      /* ancho natural del texto hasta el máximo */
+      pointer-events: none;
+
+      opacity: 0;
+      transition: opacity 0.22s ease-out, transform 0.22s ease-out;
+    }
+
+    #scrip-tooltip.visible { opacity: 1; }
+
+    /* Flecha del tooltip.
+       --arrow-left se calcula en JS como el centro horizontal
+       del ítem anclado, relativo al borde izquierdo del tooltip.
+       Así la flecha siempre apunta al centro del ítem,
+       independientemente del ancho del tooltip. */
+    #scrip-tooltip::after {
+      content: '';
+      position: absolute;
+      left: var(--arrow-left, 50%);  /* posición calculada en JS */
+      transform: translateX(-50%);
+      border: 6px solid transparent;
+    }
+
+    #scrip-tooltip.above {
+      transform: translateY(-6px);
+    }
+    #scrip-tooltip.above.visible {
+      transform: translateY(0);
+    }
+    #scrip-tooltip.above::after {
+      top: 100%;
+      border-top-color: #7a6a40;
+    }
+
+    #scrip-tooltip.below {
+      transform: translateY(6px);
+    }
+    #scrip-tooltip.below.visible {
+      transform: translateY(0);
+    }
+    #scrip-tooltip.below::after {
+      bottom: 100%;
+      border-bottom-color: #7a6a40;
+    }
+
+    /* Cabecera del título en el tooltip */
+    .scrip-tooltip-title {
+      font-weight: bold;
+      color: #a0c0e0;
+      margin-bottom: 0.35em;
+      font-size: 0.95em;
+    }
+
+    .scrip-tooltip-desc { display: block; }
+
+    /* Si solo hay título (sin desc), sin margen extra */
+    .scrip-tooltip-title:only-child { margin-bottom: 0; }
+
+  </style>
+</head>
+<body>
+
+<div id="main">
+  <div id="upbar"></div>
+  <div id="container"></div>
+</div>
+
+<!-- Tooltip global (fuera del árbol de componentes para evitar clipping) -->
+<!--
+  IMPORTANTE: Este elemento se posiciona via JS en ScripItem._bindTooltipEvents().
+  Al estar en el body y usar position:fixed, ningún overflow:hidden de ningún
+  ancestro puede recortarlo. Los componentes <scrip-item> escriben aquí su
+  contenido en el evento mouseenter y limpian en mouseleave.
+-->
+<div id="scrip-tooltip" role="tooltip" aria-hidden="true"></div>
+
+<!-- Modal táctil -->
+<div id="scrip-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="scrip-modal-title">
+  <div id="scrip-modal-box">
+    <button id="scrip-modal-close" aria-label="Cerrar">✕</button>
+    <div id="scrip-modal-title"></div>
+    <div id="scrip-modal-body"></div>
+  </div>
+</div>
+
+
+<script type="text/javascript">
+
+/*
+* BSD 2-Clause License
+*
+* Copyright (c) 2023-present, José Miguel Beltrán @ Colibra Labs
+* All rights reserved.
+*
+* Redistribution and use in source and binary forms, with or without
+* modification, are permitted provided that the following conditions are met:
+*
+* 1. Redistributions of source code must retain the above copyright notice,
+* this list of conditions and the following disclaimer.
+*
+* 2. Redistributions in binary form must reproduce the above copyright notice,
+* this list of conditions and the following disclaimer in the documentation
+* and/or other materials provided with the distribution.
+*
+* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+* AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+* IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+* DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+* FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+* DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+* SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+* CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+* OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+* OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+
+</script>
+
+
+<!-- =====================================================
+     DATOS DE USUARIO
+     =====================================================
+
+     CAMPOS DEL OBJETO scriptory:
+
+     name    : (string) Nombre del documento.
+                Aparece en el upbar y como <title> si no se
+                especifica config.title.
+
+     config  : (objeto, opcional) Personalización completa.
+
+       -- HEAD / SEO --
+       title       : Texto del <title> (pestaña del navegador).
+                     Si se omite, se usa 'name'.
+       metaTitle   : Texto para og:title y meta 'title' (OG y RRSS).
+                     Si se omite, se usa 'title' o 'name'.
+                     Útil para incluir emojis en OG sin que aparezcan en la pestaña.
+       description : meta description y og:description.
+       faviconUrl  : URL del favicon. Ej: "img/favicon.ico"
+       ogImage     : URL de la imagen Open Graph.
+       ogUrl       : URL canónica de la página.
+
+       -- UPBAR --
+       logoUrl               : URL de imagen para mostrar en la cabecera.
+       logoAlt               : Texto alternativo de la imagen del logo.
+       logoLink              : URL a la que enlaza el logo al pulsarlo (opcional).
+       logoLinkTarget        : Target del enlace del logo. Por defecto: "_blank".
+       spacesAfterLogo       : Número de espacios después del logo (opcional; 0 por defecto).
+       ellipsisBeforeCredits : ¿Puntos suspensivos antes del 'powered with' o 'generated with'? (opcional; false por defecto).
+
+       -- LAYOUT --
+       columns    : Número de columnas en desktop (por defecto: 5).
+       linkTarget : Target de los ítems remotos (rem). Por defecto: "_blank".
+                    Usar "_self" para abrir en la misma pestaña (útil en redes de Scriptorys).
+       generator  : (opcional) Nombre y versión de la app que generó este archivo.
+                    Ej: "Colibra Panels v2.0"
+                    Si se omite: la cabecera muestra "powered with Scriptory vX.X".
+                    Si se indica: la cabecera muestra "generated with [generator]".
+
+     data    : (array) Lista de módulos/categorías.
+       modName : Nombre de la categoría.
+       modBars : Array de ítems.
+         ttl : Título visible del ítem.
+         lnk : Destino:
+               - "https://..." → abre según 'tgt' (tipo rem).
+               - "http://..."  → abre según 'tgt' (tipo rem).
+               - "/ruta/al/archivo" → copia al portapapeles (tipo loc). 
+                  Toda cadena no iniciada por 'http' o '()' se trata como ruta local copiable.
+               - "()"          → nota sin texto copiable (tipo nte).
+               - "() texto"    → copia 'texto' al portapapeles (tipo nte).
+         tgt : (opcional) Target para ítems remotos (rem).
+               Por defecto: "_blank" (nueva pestaña).
+               Usar "_self" para abrir en la misma pestaña
+               (útil en redes de Scriptorys enlazados entre sí).
+               Si no se especifica, se usa config.linkTarget o "_blank".
+         dsc : Descripción para tooltip/modal. Admite HTML básico
+               (<br>, <b>, <i>, <a>). Las entidades HTML (&lt;, &gt;…)
+               se muestran como texto literal.
+
+     ÍTEM VACÍO (tipo empty / skeleton):
+       Para forzar que todas las listas tengan la misma altura,
+       añade ítems con ttl:"-", lnk:"()", dsc:"".
+       Se renderizan como un placeholder visual estático (sin interactividad)
+       que emula la forma de un ítem real: un círculo y una barra tenues.
+===================================================== -->
+<script>
+
+var scriptory = {
+
+  name: "Mi Scriptory",
+
+  config: {
+    /* SEO / HEAD */
+    title:       "",   // Texto del <title> (pestaña del navegador). Si se omite, se usa 'name'.
+    metaTitle:   "",   // Texto para og:title y meta 'title'. Si se omite, se usa 'title' o 'name'.
+                       // Útil para incluir emojis en OG/RRSS sin que aparezcan en la pestaña.
+    description: "",
+    faviconUrl:  "",
+    ogImage:     "",
+    ogUrl:       "",
+
+    /* UPBAR */
+    logoUrl:                "",   // URL de imagen para mostrar en la cabecera.
+    logoAlt:                "",   // Texto alternativo de la imagen del logo.
+    logoLink:               "",   // URL a la que enlaza el logo (opcional).
+    logoLinkTarget:         "",   // Target del enlace del logo. Por defecto: "_blank".
+    spacesAfterLogo:        0,    // Número de espacios después del logo (opcional; 0 por defecto).
+    ellipsisBeforeCredits:  false, // Puntos suspensivos antes del 'powered with' o 'generated with' (opcional; false por defecto).
+
+    /* LAYOUT */
+    columns:    5,    // Columnas en desktop (por defecto: 5).
+    linkTarget: "",   // Target de los ítems remotos (rem). Por defecto: "_blank".
+                      // Usar "_self" para abrir en la misma pestaña.
+    generator:  ""    // (opcional) App que generó este archivo. Ej: "Colibra Panels v2.0".
+                      // Si se omite: upbar muestra "powered with Scriptory v2.5b".
+                      // Si se indica: upbar muestra "generated with [generator]".
+  },
+
+  data: [
+
+    { modName: "Ejemplo: Links remotos",
+      modBars: [
+        { ttl: "Google",
+          lnk: "https://www.google.com/",
+          dsc: "El buscador más usado del mundo." },
+        { ttl: "GitHub",
+          lnk: "https://github.com/",
+          dsc: "Plataforma de repositorios de código." },
+        { ttl: "MDN Web Docs — Referencia completa de tecnologías web",
+          lnk: "https://developer.mozilla.org/",
+          dsc: "Documentación oficial de HTML, CSS y JavaScript.<br>Mantenida por Mozilla." },
+        { ttl: "-", lnk: "()", dsc: "" },
+        { ttl: "-", lnk: "()", dsc: "" }
+      ]
+    },
+
+    { modName: "Ejemplo: Notas copiables",
+      modBars: [
+        { ttl: "Saludo formal",
+          lnk: "() Estimado/a Sr./Sra.,",
+          dsc: "Fórmula de saludo formal para correos." },
+        { ttl: "Despedida",
+          lnk: "() Un cordial saludo,",
+          dsc: "Fórmula de despedida para correos." },
+        { ttl: "Nota sin texto copiable",
+          lnk: "()",
+          dsc: "Este ítem no tiene texto copiable.<br>Solo muestra esta descripción en el tooltip." },
+        { ttl: "-", lnk: "()", dsc: "" },
+        { ttl: "-", lnk: "()", dsc: "" }
+      ]
+    },
+
+    { modName: "Ejemplo: Rutas locales",
+      modBars: [
+        { ttl: "Carpeta Proyectos",
+          lnk: "C:/Users/usuario/Proyectos",
+          dsc: "Ruta copiable. Pégala en el explorador de archivos." },
+        { ttl: "Documento local",
+          lnk: "C:/Users/usuario/doc.txt",
+          dsc: "Ruta local copiable al portapapeles." },
+        { ttl: "-", lnk: "()", dsc: "" },
+        { ttl: "-", lnk: "()", dsc: "" },
+        { ttl: "-", lnk: "()", dsc: "" }
+      ]
+    },
+
+    { modName: "Ejemplo: Categoría con muchos ítems",
+      modBars: [
+        { ttl: "Ítem A", lnk: "https://example.com/a", dsc: "Descripción del ítem A." },
+        { ttl: "Ítem B", lnk: "https://example.com/b", dsc: "Descripción del ítem B." },
+        { ttl: "Ítem C", lnk: "https://example.com/c", dsc: "Descripción del ítem C.<br>Con segunda línea." },
+        { ttl: "Ítem D", lnk: "() texto D", dsc: "Nota D copiable." },
+        { ttl: "Ítem E con título bastante largo que no cabrá en la caja",
+          lnk: "C:/ruta/e",
+          dsc: "Ruta E local. La descripción completa aparece en el tooltip aunque el título esté truncado." }
+      ]
+    },
+
+    { modName: "Test de listas largas",
+      modBars: [
+        { ttl: "Uno",   lnk: "https://example.com/1", dsc: "Desc 1." },
+        { ttl: "Dos",   lnk: "https://example.com/2", dsc: "Desc 2." },
+        { ttl: "Tres",  lnk: "https://example.com/3", dsc: "Desc 3." },
+        { ttl: "Cuatro",lnk: "https://example.com/4", dsc: "Desc 4." },
+        { ttl: "Cinco", lnk: "https://example.com/5", dsc: "Desc 5." },
+        { ttl: "Seis",  lnk: "https://example.com/6", dsc: "Desc 6." },
+        { ttl: "Siete", lnk: "https://example.com/7", dsc: "Desc 7." },
+        { ttl: "Ocho",  lnk: "https://example.com/8", dsc: "Desc 8." }
+      ]
+    }
+
+  ]
+
+};
+
+</script>
+
+
+<!-- =====================================================
+     ESQUEMAS DE COLOR
+===================================================== -->
+<script>
+
+var colorSchemes = [
+  { schColors: ['#ff2587','#ff4599','#ff65aa','#ff85ba','#ffa5cb','#ffc3db'] }, // pink
+  { schColors: ['#a41bff','#b13bff','#c05bff','#cc7bff','#da9bff','#e7b9ff'] }, // purple
+  { schColors: ['#572dff','#714dff','#8a6dff','#a48dff','#bfadff','#d8cbff'] }, // violet
+  { schColors: ['#1919ff','#3939ff','#5959ff','#7979ff','#9b99ff','#bbb7ff'] }, // darkblue
+  { schColors: ['#1654ff','#366cff','#5683ff','#769bff','#96adff','#b4bfff'] }, // blue
+  { schColors: ['#12c8ff','#32cfff','#52d7ff','#72deff','#92e0ff','#b0e3ff'] }, // celeste
+  { schColors: ['#24ff92','#44ffa2','#64ffb2','#84ffc2','#a4ffd6','#c2ffe8'] }, // bluedgreen
+  { schColors: ['#1bff17','#3aff37','#5aff57','#79ff77','#97ff9a','#b5ffbc'] }, // green
+  { schColors: ['#86ff15','#97ff35','#a7ff55','#b8ff75','#c5ff95','#d3ffb3'] }, // lime
+  { schColors: ['#f0ff1b','#f2ff3b','#f4ff5b','#f6ff7b','#f5ff9b','#f6ffb9'] }, // yellow
+  { schColors: ['#ffb515','#ffbf35','#ffc955','#ffd375','#ffdf95','#ffe9b3'] }, // golden
+  { schColors: ['#ff8400','#ff9320','#ffa340','#ffb260','#ffc480','#ffd39e'] }, // orange
+  { schColors: ['#ff590c','#ff6f2c','#ff854c','#ff9b6c','#ffb28c','#ffc8aa'] }, // pumpkin
+  { schColors: ['#ff3c10','#ff5630','#ff7050','#ff8a70','#ffa690','#ffc0ae'] }, // oxide
+  { schColors: ['#ff1d04','#ff3a24','#ff5744','#ff7464','#ff9284','#ffaea2'] }, // red
+  { schColors: ['#ff061f','#ff263c','#ff4659','#ff6673','#ff868e','#ffa4a7'] }  // fuchsia
+];
+
+</script>
+
+
+<!-- =====================================================
+     UTILIDADES GLOBALES
+===================================================== -->
+<script>
+
+  /* --- Detección de dispositivo táctil ---
+     Se activa con el primer touchstart real. A partir de ese momento,
+     los eventos de ratón sintéticos que el navegador genera tras un toque
+     se ignoran (mouseenter en el tooltip de PC). */
+  var _isTouchDevice = false;
+  document.addEventListener('touchstart', function() {
+    _isTouchDevice = true;
+  }, { once: true, passive: true });
+
+  /* --- Portapapeles --- */
+  function copyToClipboard(str) {
+    var dummy = document.createElement('textarea');
+    document.body.appendChild(dummy);
+    dummy.value = str;
+    dummy.select();
+    document.execCommand('copy');
+    document.body.removeChild(dummy);
+  }
+
+  /* --- Tipo de ítem --- */
+  function getItemType(lnk) {
+    if (!lnk || (lnk === '-')) return 'empty';
+    if (lnk.substr(0, 4) === 'http') return 'rem';
+    if (lnk.substr(0, 2) === '()')  return 'nte';
+    return 'loc';
+  }
+
+  /* --- Detección de ítem vacío/skeleton ---
+     Un ítem es 'empty' si ttl es "-" y lnk es "()" y dsc está vacío. */
+  function isEmptyItem(bar) {
+    return bar.ttl === '-' && bar.lnk === '()' && !bar.dsc;
+  }
+
+  /* --- Acción al pulsar un ítem ---
+     El target para ítems remotos se resuelve en este orden:
+       1. Atributo 'tgt' del ítem (por ítem, máxima prioridad).
+       2. config.linkTarget (valor global de fallback).
+       3. "_blank" (valor por defecto). */
+  function handleItemAction(type, lnk, itemEl) {
+    if (type === 'rem') {
+      var cfg    = (scriptory.config) || {};
+      var target = (itemEl && itemEl.getAttribute('tgt')) || cfg.linkTarget || '_blank';
+      window.open(lnk, target);
+    } else if (type === 'loc') {
+      copyToClipboard(decodeURIComponent(lnk));
+    } else if (type === 'nte') {
+      var text = lnk.slice(2).trimStart();
+      if (text) copyToClipboard(text);
+    }
+  }
+
+  /* --- Colores: array de N colores del esquema dado (ping-pong) --- */
+  function getSchemeColors(count, schemeIndex) {
+    var colors = colorSchemes[schemeIndex % colorSchemes.length].schColors;
+    var len    = colors.length;
+    var result = [];
+    var dir = 1, pos = 0;
+    for (var i = 0; i < count; i++) {
+      result.push(colors[pos]);
+      if (count > 1) {
+        pos += dir;
+        if (pos >= len)   { pos = len - 2; dir = -1; }
+        else if (pos < 0) { pos = 1;       dir =  1; }
+      }
+    }
+    return result;
+  }
+
+  /* =====================================================
+     TOOLTIP GLOBAL
+     =====================================================
+     NOTA: El tooltip se renderiza en #scrip-tooltip, un
+     elemento fijo en el <body>, completamente fuera del
+     árbol de los Web Components. Esto es deliberado:
+     evita que el overflow:hidden de <scrip-list> recorte
+     el tooltip cuando éste sobresale de los bordes de la
+     caja-lista. Los componentes <scrip-item> llaman a
+     scripTooltip.show() y scripTooltip.hide() para
+     controlarlo desde fuera de su Shadow DOM.
+  ===================================================== */
+  var scripTooltip = (function() {
+
+    var el       = null;
+    var visible  = false;
+
+    function _getEl() {
+      if (!el) el = document.getElementById('scrip-tooltip');
+      return el;
+    }
+
+    function show(anchorRect, titleText, descHtml) {
+
+      var tip        = _getEl();
+      var wasVisible = visible;
+
+      /* Construir contenido.
+         Tanto el título como la descripción vienen pre-escapados para
+         innerHTML (las entidades &lt; &gt; etc. deben interpretarse,
+         no mostrarse literalmente). Se inserta con innerHTML en ambos casos.
+         No se aplica _esc() para evitar el doble escape. */
+      var titleEl = document.createElement('div');
+      titleEl.className = 'scrip-tooltip-title';
+      titleEl.innerHTML = titleText;    /* innerHTML: interpreta entidades */
+
+      tip.innerHTML = '';
+      tip.appendChild(titleEl);
+
+      if (descHtml) {
+        var descEl = document.createElement('div');
+        descEl.className = 'scrip-tooltip-desc';
+        descEl.innerHTML = descHtml;    /* innerHTML: interpreta HTML del dsc */
+        tip.appendChild(descEl);
+      }
+
+      /* Para medir el ancho real con width:max-content necesitamos que
+         el elemento esté en una posición válida del viewport.
+         Lo colocamos fuera de la vista (top:-9999px) pero visible,
+         medimos, y luego calculamos la posición final. */
+      tip.className        = '';
+      tip.style.visibility = 'hidden';
+      tip.style.top        = '-9999px';
+      tip.style.left       = '0px';
+
+      var tipH   = tip.offsetHeight;
+      var tipW   = tip.offsetWidth;
+      var margin = 8;
+
+      var placeAbove = anchorRect.top > tipH + margin + 10;
+
+      /* Centro horizontal del elemento anclado (ítem o cabecera) */
+      var anchorCenterX = anchorRect.left + anchorRect.width / 2;
+
+      /* Posición horizontal del tooltip: centrado sobre el ancla,
+         corregido para no salirse del viewport */
+      var left = anchorCenterX - tipW / 2;
+      left = Math.max(margin, Math.min(left, window.innerWidth - tipW - margin));
+
+      /* Posición de la flecha: centro del ancla relativo al borde
+         izquierdo del tooltip. Clamped para no salir del borde redondeado. */
+      var arrowLeft = anchorCenterX - left;
+      arrowLeft = Math.max(12, Math.min(arrowLeft, tipW - 12));
+
+      var top = placeAbove
+        ? anchorRect.top    - tipH - margin
+        : anchorRect.bottom + margin;
+
+      tip.classList.add(placeAbove ? 'above' : 'below');
+      tip.style.left       = left + 'px';
+      tip.style.top        = top  + 'px';
+      tip.style.setProperty('--arrow-left', arrowLeft + 'px');
+      tip.style.visibility = '';
+
+      if (wasVisible) {
+        /* Ya visible: actualizar posición/contenido instantáneamente.
+           El fade out/in suave ocurre en los eventos del <a> (ver
+           _bindHostEvents), no aquí: cuando el ratón sale del <a>
+           se inicia hide(), y cuando entra en el siguiente <a> se
+           llama show() con wasVisible ya false → fade in suave. */
+        tip.classList.add('visible');
+      } else {
+        tip.offsetHeight;  /* reflow: arranca la transición CSS */
+        tip.classList.add('visible');
+      }
+
+      visible = true;
+    }
+
+    function hide() {
+      var tip = _getEl();
+      tip.classList.remove('visible');
+      visible = false;
+    }
+
+    function _esc(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    return { show: show, hide: hide };
+
+  })();
+
+
+  /* --- Modal táctil --- */
+  function openModal(titleText, descHtml) {
+    document.getElementById('scrip-modal-title').innerHTML  = titleText;  /* innerHTML: interpreta entidades igual que el tooltip */
+    document.getElementById('scrip-modal-body').innerHTML    = descHtml || '';
+    document.getElementById('scrip-modal-overlay').classList.add('active');
+  }
+
+  function closeModal() {
+    document.getElementById('scrip-modal-overlay').classList.remove('active');
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('scrip-modal-close').addEventListener('click', closeModal);
+    document.getElementById('scrip-modal-overlay').addEventListener('click', function(e) {
+      if (e.target === this) closeModal();
+    });
+  });
+
+</script>
+
+
+<!-- =====================================================
+     WEB COMPONENT: <scrip-item>
+
+     Atributos HTML:
+       type  : 'rem' | 'loc' | 'nte' | 'empty'
+       link  : valor del campo lnk
+       tgt   : (opcional) target para ítems rem. Default: "_blank"
+       color : color hex del icono
+
+     Propiedades JS (no atributos HTML):
+       _ttl  : título del ítem.
+       _dsc  : descripción para tooltip/modal.
+               Ambas se guardan como propiedades JS directas (no via
+               setAttribute) para evitar que el parser HTML corrompa
+               las entidades HTML (&lt; &gt; &amp;) que puedan contener.
+               Se insertan en el DOM via innerHTML, que las interpreta
+               correctamente tal como hacían las versiones originales.
+
+     NOTA SOBRE TOOLTIPS:
+       Este componente NO renderiza el tooltip dentro de
+       su propio Shadow DOM. En su lugar, llama a las
+       funciones globales scripTooltip.show() y .hide(),
+       que manipulan el elemento #scrip-tooltip ubicado
+       directamente en el <body>. Esto es necesario para
+       evitar que el overflow:hidden de <scrip-list>
+       recorte el tooltip cuando sobresale de la caja.
+       Ver también el comentario en #scrip-tooltip (HTML)
+       y en scripTooltip (JS global).
+===================================================== -->
+<script>
+
+class ScripItem extends HTMLElement {
+
+  static get observedAttributes() {
+    /* 'title' y 'desc' no se observan porque no se pasan como atributos HTML:
+       se almacenan en las propiedades JS _ttl y _dsc para evitar que el parser
+       HTML corrompa las entidades HTML (&lt; &gt; &amp; etc.) que puedan
+       contener. Ambas se insertan via innerHTML en el componente y el tooltip. */
+    return ['type', 'link', 'color', 'tgt'];
+  }
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+  }
+
+  connectedCallback() {
+    /* _render construye el Shadow DOM.
+       _bindHostEvents añade los listeners al HOST (this).
+       Se llaman aquí y SOLO aquí: connectedCallback garantiza
+       que el elemento ya está en el DOM con coordenadas reales.
+       attributeChangedCallback nunca llama a _bindHostEvents
+       para evitar duplicar listeners. */
+    this._render();
+    this._bindHostEvents();
+  }
+
+  attributeChangedCallback() {
+    /* Solo actualizar contenido visual dinámico (color/icono)
+       si el Shadow DOM ya está construido. Nunca registra eventos. */
+    if (!this.shadowRoot.innerHTML) return;
+    var type = this.getAttribute('type') || 'nte';
+    if (type === 'empty') return;
+    this._updateDynamic();
+  }
+
+  /* ---- Actualiza solo el color/forma del icono sin reconstruir ---- */
+  _updateDynamic() {
+    var color = this.getAttribute('color') || '#888';
+    var type  = this.getAttribute('type')  || 'nte';
+    var icon  = this.shadowRoot.querySelector('.icon');
+    if (icon) {
+      icon.style.background   = color;
+      icon.style.borderRadius = this._iconShape(type);
+    }
+  }
+
+  /* ---- Render principal ---- */
+  _render() {
+    var type = this.getAttribute('type') || 'nte';
+    if (type === 'empty') {
+      this._renderEmpty();
+    } else {
+      this._renderItem(type);
+    }
+  }
+
+  /* ---- SVG iconos de tipo ----
+     nte tiene dos variantes según si hay texto copiable o no:
+     - Sin texto (lnk == "()"): ⓘ informativa
+     - Con texto (lnk == "() texto"): portapapeles copiable            */
+  _iconSvg(type, link) {
+
+    /* rem: flecha saliendo de caja (link externo) */
+    if (type === 'rem') return (
+      '<svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+        '<path d="M7 3H3C2.45 3 2 3.45 2 4v9c0 .55.45 1 1 1h9c.55 0 1-.45 1-1V9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
+        '<path d="M10 2h4v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<line x1="14" y1="2" x2="7.5" y2="8.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>' +
+      '</svg>'
+    );
+
+    /* loc: carpeta (ruta local copiable) */
+    if (type === 'loc') return (
+      '<svg class="icon-xl" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+        '<path d="M1.5 5C1.5 4.45 1.95 4 2.5 4H5.5L7 5.5H13.5C14.05 5.5 14.5 5.95 14.5 6.5v6c0 .55-.45 1-1 1H2.5c-.55 0-1-.45-1-1V5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>' +
+      '</svg>'
+    );
+
+    /* nte con texto copiable ("() texto"): dos cuadrados superpuestos
+       desplazados en diagonal — icono estándar de "copiar al portapapeles".
+       Mismo peso visual que el icono rem. */
+    var hasText = link && link.slice(2).trimStart().length > 0;
+    if (hasText) return `
+      <svg class="icon-xl" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy-icon lucide-copy">
+        <rect width="14" height="14" x="8" y="8" rx="2" ry="2"/>
+        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+      </svg>
+    `;
+
+    /* nte sin texto ("()"), o sin tipo (""): círculo con i — icono estándar de información.
+       Trazos gruesos y círculo grande para equilibrar con el resto de iconos. */
+    return `
+      <svg class="icon-xxl" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-info-icon lucide-info">
+        <circle cx="12" cy="12" r="10"/>
+        <path d="M12 16v-4"/>
+        <path d="M12 8h.01"/>
+      </svg>
+    `;
+  }
+
+  /* ---- Forma del fondo del icono según tipo ---- */
+  _iconShape(type) {
+    if (type === 'rem') return '50%';       /* círculo */
+    if (type === 'loc') return '25%';       /* cuadrado redondeado */
+    return '6px';                           /* cuadrado suave (nte) */
+  }
+
+  /* ---- Render de ítem normal ---- */
+  _renderItem(type) {
+    var link  = this.getAttribute('link')  || '';
+    var title = this._ttl || '';           /* propiedad JS directa, no atributo */
+    var desc  = this._dsc || '';           /* propiedad JS directa, no atributo */
+    var color = this.getAttribute('color') || '#888';
+
+    var shape  = this._iconShape(type);
+    var iconSv = this._iconSvg(type, link);  /* link necesario para distinguir nte informativa de copiable */
+    var href   = (type === 'rem') ? ' href="' + link + '"' : '';
+    /* Sin atributo href en ítems no-remotos: el navegador no muestra
+       nada en la barra de estado al hacer hover, eliminando la confusión
+       visual de que el ítem parezca un enlace. Cursor controlado por CSS. */
+
+    this.shadowRoot.innerHTML =
+      '<style>' +
+        /*
+          TRUNCADO: la cadena de contención que hace funcionar ellipsis es:
+            1. :host con display:block — ocupa el ancho que le da el grid de <scrip-list>
+            2. :host con max-width:100% — no desborda su celda
+            3. .item con min-width:0 y overflow:hidden — contiene a sus hijos flex
+            4. <a> con min-width:0 y las propiedades de ellipsis
+
+          Sin el max-width:100% en el host, el elemento puede crecer más allá
+          del ancho de la celda del grid y arrastrar a toda la columna con él.
+        */
+        ':host {' +
+          'display: block;' +
+          'max-width: 100%;' +      /* ← clave: no desborda la celda del grid */
+          'min-width: 0;' +
+          'box-sizing: border-box;' +
+        '}' +
+
+        '.item {' +
+          'display: flex;' +
+          'align-items: center;' +
+          'padding: 0.22em 0.3em 0.22em 0.2em;' +
+          'cursor: pointer;' +
+          'min-width: 0;' +
+          'overflow: hidden;' +     /* contiene a los hijos que intenten desbordar */
+        '}' +
+
+        '.icon {' +
+          'flex-shrink: 0;' +
+          'width: 2em; height: 2em;' +
+          'display: flex; align-items: center; justify-content: center;' +
+          'margin-right: 0.35em;' +
+          'color: #000;' +
+          'background: ' + color + ';' +
+          'border-radius: ' + shape + ';' +
+        '}' +
+
+        '.icon svg { width: 1em; height: 1em; display: block; }' +
+
+        '.icon svg.icon-xl { width: 1.1em; height: 1.1em; }' +
+
+        '.icon svg.icon-xxl { width: 1.2em; height: 1.2em; }' +
+
+        'a {' +
+          'font-family: "Trebuchet MS", Verdana, sans-serif;' +
+          'font-size: 0.8em; font-weight: bold;' +
+          'color: #7e99ba; text-decoration: none;' +
+          'cursor: pointer;' +   /* necesario cuando href="" para mantener cursor de enlace */
+          'flex: 1;' +
+          'min-width: 0;' +
+          'overflow: hidden;' +
+          'text-overflow: ellipsis;' +
+          'white-space: nowrap;' +
+          'display: block;' +
+        '}' +
+        'a:hover { color: #a0c8f0; }' +
+
+        /* .title-text es inline y solo ocupa el ancho real del texto.
+           Su getBoundingClientRect() da el ancho exacto del título
+           visible (truncado o no), que usamos como ancla del tooltip. */
+        '.title-text {' +
+          'display: inline;' +
+          'pointer-events: none;' +
+        '}' +
+
+        `:host-context(html) {
+            @media (max-width: 600px) { 
+              a { font-size: 1em; }
+            }
+         }` +
+
+        '.info-btn {' +
+          'display: none;' +
+          'flex-shrink: 0;' +
+          'background: none; border: none;' +
+          'padding: 0; cursor: pointer;' +
+          'color: #4a6a8a; line-height: 1;' +
+          'align-items: center;' +
+        '}' +
+        '.info-btn svg { width: 1.7em; height: 1.7em; display: block; }' +
+        '@media (hover: none) { .info-btn { display: flex; } }' +
+
+      '</style>' +
+
+      '<div class="item">' +
+        '<div class="icon">' + iconSv + '</div>' +
+        '<a' + href + ' title=""><span class="title-text"></span></a>' +
+        (desc ?
+          '<button class="info-btn" aria-label="Ver descripción">' +
+              this._iconSvg('', '') +
+          '</button>'
+        : '') +
+      '</div>';
+
+    /* Asignar el texto del título via innerHTML (sin _esc()) para que
+       las entidades HTML del dato original (ej: &gt; &lt;) se interpreten
+       correctamente. Los datos de Scriptory vienen pre-escapados para
+       innerHTML, igual que las descripciones. */
+    this.shadowRoot.querySelector('.title-text').innerHTML = title;
+
+    /* Los eventos se registran en connectedCallback → _bindHostEvents,
+       no aquí, para garantizar que el host ya está en el DOM. */
+  }
+
+  /* ---- Render de ítem vacío (Skeleton estático) ----
+     Emula la forma de un ítem real (icono + título) con
+     bloques grises tenues y estáticos, sin animación,
+     para no distraer la atención del contenido real. */
+  _renderEmpty() {
+    this.shadowRoot.innerHTML =
+      '<style>' +
+        ':host { display: block; }' +
+
+        '.empty-item {' +
+          'display: flex;' +
+          'align-items: center;' +
+          'padding: 0.22em 0.3em 0.22em 0.2em;' +
+          'gap: 0.35em;' +
+          'pointer-events: none;' +
+        '}' +
+
+        /* Color base de los placeholders: gris muy tenue */
+        '.sk { background: rgba(255,255,255,0.07); }' +
+
+        /* Forma circular: imita el icono de tipo */
+        '.sk-icon {' +
+          'flex-shrink: 0;' +
+          'width: 2em; height: 2em;' +
+          'border-radius: 50%;' +
+        '}' +
+
+        /* Barra horizontal: imita el texto del título */
+        '.sk-title {' +
+          'height: 0.6em;' +
+          'border-radius: 3px;' +
+          'flex: 1;' +
+          'max-width: 68%;' +
+        '}' +
+
+      '</style>' +
+
+      '<div class="empty-item">' +
+        '<div class="sk sk-icon"></div>' +
+        '<div class="sk sk-title"></div>' +
+      '</div>';
+  }
+
+  /* ---- Eventos: registrados en connectedCallback, una sola vez ----
+
+     DISEÑO DELIBERADO: el tooltip se dispara en el <a> interno
+     (no en el host completo). Esto reproduce el comportamiento
+     de las versiones originales de Scriptory: al pasar de un
+     ítem al siguiente hay un instante en que el ratón está sobre
+     el .item pero no sobre el <a>, lo que permite que el fade out
+     del tooltip anterior complete su animación antes de que el
+     siguiente aparezca. El resultado es una transición suave en
+     lugar del salto brusco que ocurre cuando el área activa es
+     el host completo (sin gap entre ítems consecutivos).
+
+     RECORDATORIO: el tooltip se renderiza en document.body,
+     NO en el Shadow DOM. Ver comentario en #scrip-tooltip y
+     en el objeto global scripTooltip. */
+  _bindHostEvents() {
+    var self = this;
+
+    /* Eventos internos del Shadow DOM (click, tooltip, botón info) */
+    this._bindShadowEvents();
+  }
+
+  /* ---- Eventos internos del Shadow DOM ---- */
+  _bindShadowEvents() {
+    var self = this;
+    var root = this.shadowRoot;
+    if (!root) return;
+
+    var type = this.getAttribute('type') || 'nte';
+    if (type === 'empty') return;
+
+    /* Clic en el enlace.
+       Se pasa 'self' a handleItemAction para que pueda leer
+       el atributo 'tgt' del ítem y resolver el target correcto. */
+    var a = root.querySelector('a');
+    if (a) {
+      a.addEventListener('click', function(e) {
+        e.preventDefault();
+        handleItemAction(
+          self.getAttribute('type') || 'nte',
+          self.getAttribute('link') || '',
+          self   /* ← el elemento, para leer 'tgt' */
+        );
+      });
+
+      /* Tooltip: ancla en el .title-text (span inline), que tiene
+         el ancho real del texto. Para títulos truncados, se clampea
+         el borde derecho del span al borde derecho del <a>, ya que
+         el span puede extenderse más allá del texto visible.
+
+         La descripción se lee de self._dsc (propiedad JS directa),
+         no de getAttribute('desc'), para evitar que el parser HTML
+         corrompa las entidades HTML que pueda contener el campo 'dsc'. */
+      a.addEventListener('mouseenter', function() {
+        if (_isTouchDevice) return;   /* ignorar eventos de ratón sintéticos en móvil */
+        var titleSpan = a.querySelector('.title-text');
+        var anchorEl  = titleSpan || a;
+        requestAnimationFrame(function() {
+          var rect    = anchorEl.getBoundingClientRect();
+          var aRect   = a.getBoundingClientRect();
+          var clampedRect = {
+            left:   rect.left,
+            right:  Math.min(rect.right, aRect.right),
+            top:    rect.top,
+            bottom: rect.bottom,
+            width:  Math.min(rect.right, aRect.right) - rect.left,
+            height: rect.height
+          };
+          var title = self._ttl || '';    /* propiedad JS, no atributo */
+          var desc  = self._dsc || '';    /* propiedad JS, no atributo */
+          scripTooltip.show(clampedRect, title, desc);
+        });
+      });
+
+      a.addEventListener('mouseleave', function() {
+        if (_isTouchDevice) return;   /* ignorar eventos de ratón sintéticos en móvil */
+        scripTooltip.hide();
+      });
+    }
+
+    /* Botón info (táctil).
+       También lee _dsc para mostrar la descripción sin corrupción. */
+    var infoBtn = root.querySelector('.info-btn');
+    if (infoBtn) {
+      infoBtn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        openModal(
+          self._ttl || '',    /* propiedad JS, no atributo */
+          self._dsc || ''     /* propiedad JS, no atributo */
+        );
+      });
+    }
+  }
+
+  /* ---- Escape HTML para atributos ---- */
+  _esc(str) {
+    if (!str) return '';
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+}
+
+customElements.define('scrip-item', ScripItem);
+
+</script>
+
+
+<!-- =====================================================
+     WEB COMPONENT: <scrip-list>
+
+     Atributos:
+       name  : nombre de la categoría
+       color : color del circulito decorativo en la cabecera
+===================================================== -->
+<script>
+
+class ScripList extends HTMLElement {
+
+  static get observedAttributes() {
+    return ['name', 'color'];
+  }
+
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+  }
+
+  connectedCallback()  { this._render(); }
+  attributeChangedCallback() { if (this.shadowRoot.innerHTML) this._render(); }
+
+  _render() {
+    var name  = this.getAttribute('name')  || '';
+    var color = this.getAttribute('color') || '#333';
+
+    this.shadowRoot.innerHTML =
+      '<style>' +
+        ':host {' +
+          'display: block;' +
+          'min-width: 0;' +
+          'overflow: hidden;' +
+          'background: #171d21;' +
+          'border-radius: 10px;' +
+        '}' +
+
+        '.cat-name {' +
+          'color: #d1d4d6;' +
+          'font-family: Verdana, sans-serif;' +
+          'font-weight: bold;' +
+          'font-size: 0.9em;' +
+          'background-color: #093969;' +
+          'padding: 0.3em 0.5em 0.3em 1.4em;' +
+          'border-top-left-radius:  10px;' +
+          'border-top-right-radius: 10px;' +
+          'background-image: radial-gradient(' + color + ' 15%, transparent 16%);' +
+          'background-size: 3em 3em;' +
+          'background-position: -0.9em center;' +
+          'background-repeat: no-repeat;' +
+          'overflow: hidden;' +
+          'text-overflow: ellipsis;' +
+          'white-space: nowrap;' +
+          'cursor: default;' +
+        '}' +
+
+      '</style>' +
+
+      /* Sin title="" nativo: el tooltip estilizado lo gestiona JS */
+      '<div class="cat-name">' + this._esc(name) + '</div>' +
+      '<slot></slot>';
+
+    /* Tooltip estilizado en la cabecera, coherente con los ítems.
+       Se usan los mismos scripTooltip.show/hide globales.
+       Solo se muestra si el nombre está truncado (scrollWidth > clientWidth)
+       o siempre si hay nombre, para consistencia visual. */
+    var catName = this.shadowRoot.querySelector('.cat-name');
+    if (catName && name) {
+      catName.addEventListener('mouseenter', function() {
+        var rect = catName.getBoundingClientRect();
+        scripTooltip.show(rect, name, '');
+      });
+      catName.addEventListener('mouseleave', function() {
+        scripTooltip.hide();
+      });
+    }
+  }
+
+  _esc(str) {
+    if (!str) return '';
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+}
+
+customElements.define('scrip-list', ScripList);
+
+</script>
+
+
+<!-- =====================================================
+     INIT
+===================================================== -->
+<script>
+
+function init() {
+
+  var cfg     = scriptory.config || {};
+  var docName = scriptory.name   || '';
+
+  /* ---- Inyección de metas en <head> ---- */
+
+  /* <title>: solo texto, sin emojis, para la pestaña del navegador */
+  var headTitle = cfg.title || docName || 'Scriptory v2.5b';
+  document.title = headTitle;
+
+  /* metaTitle: para og:title y meta 'title' (puede incluir emojis).
+     Si no se especifica, usa headTitle. */
+  var metaTitle = cfg.metaTitle || headTitle;
+
+  /* Favicon */
+  if (cfg.faviconUrl) {
+    var fav = document.createElement('link');
+    fav.rel  = 'icon';
+    fav.href = cfg.faviconUrl;
+    document.head.appendChild(fav);
+  }
+
+  /* Meta description */
+  if (cfg.description) {
+    var md = document.createElement('meta');
+    md.name    = 'description';
+    md.content = cfg.description;
+    document.head.appendChild(md);
+  }
+
+  /* Meta title (para buscadores que la lean) */
+  if (cfg.metaTitle) {
+    var mt = document.createElement('meta');
+    mt.name    = 'title';
+    mt.content = metaTitle;
+    document.head.appendChild(mt);
+  }
+
+  /* Open Graph: usa metaTitle en og:title */
+  var ogMetas = [
+    { property: 'og:title',       content: metaTitle            },
+    { property: 'og:description', content: cfg.description || '' },
+    { property: 'og:url',         content: cfg.ogUrl       || '' },
+    { property: 'og:image',       content: cfg.ogImage     || '' },
+    { property: 'og:type',        content: 'website'             }
+  ];
+
+  ogMetas.forEach(function(m) {
+    if (!m.content) return;
+    var el = document.createElement('meta');
+    el.setAttribute('property', m.property);
+    el.setAttribute('content',  m.content);
+    document.head.appendChild(el);
+  });
+
+  /* Canonical */
+  if (cfg.ogUrl) {
+    var can = document.createElement('link');
+    can.rel  = 'canonical';
+    can.href = cfg.ogUrl;
+    document.head.appendChild(can);
+  }
+
+
+  /* ---- Número de columnas desktop ---- */
+  var cols = (cfg.columns && cfg.columns > 0) ? cfg.columns : 5;
+  document.getElementById('container').style.setProperty('--grid-cols', cols);
+
+
+  /* ---- Upbar ---- */
+  var upbar     = document.getElementById('upbar');
+  var upbarHtml = '';
+
+  if (cfg.logoUrl) {
+    /* Logo linkeable si se especifica logoLink */
+    if (cfg.logoLink) {
+      var target = cfg.logoLinkTarget || '_blank';
+      upbarHtml += '<a href="' + cfg.logoLink + '" target="' + target + '">' +
+                     '<img class="upbar-logo" src="' + cfg.logoUrl +
+                     '" alt="' + (cfg.logoAlt || '') + '">' +
+                   '</a>';
+    } else {
+      upbarHtml += '<img class="upbar-logo" src="' + cfg.logoUrl +
+                   '" alt="' + (cfg.logoAlt || '') + '">';
+    }
+
+    for (var s=0; s < cfg.spacesAfterLogo; s++) {
+      /* Espacios entre logo y texto */
+      upbarHtml += '&nbsp;';  
+    }
+  }
+
+  if (docName) {
+
+    upbarHtml += '<span class="upbar-name">'    + _esc(docName) + '</span>';
+    var ellipsis =  cfg.ellipsisBeforeCredits ? '...' : '';
+    
+    if (cfg.generator) {
+      /* Si se especifica generator: "generated with [generator]"
+         Indica que el archivo fue producido por una app externa. */
+      upbarHtml += ' <span class="upbar-powered">' + ellipsis + 'generated with</span>';
+      upbarHtml += ' <span class="upbar-engine">' + _esc(cfg.generator) + '</span>';
+    } else {
+      /* Sin generator: comportamiento por defecto */
+      upbarHtml += ' <span class="upbar-powered">' + ellipsis + 'powered with</span>';
+      upbarHtml += ' <span class="upbar-engine">Scriptory v2.5b</span>';
+    }
+  } else {
+    if (cfg.generator) {
+      upbarHtml += ' <span class="upbar-powered">' + ellipsis + 'generated with</span>';
+      upbarHtml += ' <span class="upbar-engine">' + _esc(cfg.generator) + '</span>';
+    } else {
+      upbarHtml += '<span class="upbar-engine">Scriptory v2.5b</span>';
+    }
+  }
+
+  upbar.innerHTML = upbarHtml;
+
+
+  /* ---- Construir listas e ítems ---- */
+  var container      = document.getElementById('container');
+  var allBarsCounter = 0;
+  var fragment       = document.createDocumentFragment();
+
+  for (var i = 0; i < scriptory.data.length; i++) {
+
+    var mod     = scriptory.data[i];
+    var bars    = mod.modBars;
+    var colors  = getSchemeColors(bars.length, i);
+
+    var listEl = document.createElement('scrip-list');
+    listEl.setAttribute('name',  mod.modName);
+    listEl.setAttribute('color', colors[0]);
+
+    for (var j = 0; j < bars.length; j++) {
+
+      var bar    = bars[j];
+      var empty  = isEmptyItem(bar);
+      var type   = empty ? 'empty' : getItemType(bar.lnk);
+      var itemEl = document.createElement('scrip-item');
+
+      itemEl.setAttribute('id',    'bar' + allBarsCounter);
+      itemEl.setAttribute('type',  type);
+      itemEl.setAttribute('link',  bar.lnk  || '');
+      itemEl.setAttribute('color', colors[j] || colors[colors.length - 1]);
+
+      /* 'title' y 'dsc' se guardan como propiedades JS directas para evitar
+         que el parser HTML corrompa las entidades HTML que puedan contener
+         (&lt; &gt; &amp; etc.). El viaje directo prop→innerHTML los preserva. */
+      itemEl._ttl = bar.ttl || '';
+      itemEl._dsc = bar.dsc || '';
+
+      if (bar.tgt) itemEl.setAttribute('tgt', bar.tgt);
+
+      listEl.appendChild(itemEl);
+      allBarsCounter++;
+    }
+
+    fragment.appendChild(listEl);
+  }
+
+  container.appendChild(fragment);
+}
+
+
+/* Escape HTML para uso en upbar (DOM global, no Shadow) */
+function _esc(str) {
+  if (!str) return '';
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}
+
+</script>
+
+</body>
+</html>
